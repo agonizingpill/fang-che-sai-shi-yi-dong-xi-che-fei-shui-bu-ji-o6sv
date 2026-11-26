@@ -54,6 +54,17 @@ Compose 运行 Nginx、Python FastAPI、独立 Redis 消费进程、SQL 数据�
 | 桶样与捕集读数 | `/water_checks` /water_checks/weigh-bucket | `frontend/src/pages/water_checks.js` |
 | 溢漏异常与人工处置 | `/overflow_cards` /overflow_cards/score-leak，/overflow_cards/open-overflow，/overflow_cards/confirm-patch | `frontend/src/pages/overflow_cards.js` |
 | 废液桶移交回执 | `/water_handoffs` /water_handoffs/handoff-water | `frontend/src/pages/water_handoffs.js` |
+| 巡检排位与派单 | `/inspection_board`，`/inspection_orders/claim-next` | `frontend/src/pages/inspection_board.js` |
+
+## 巡检派单规则
+
+巡检名额按班次保存在 `inspection_shifts`。评分结果写入 `inspection_scores`，每个班次/工位只在 `inspection_candidates` 保留最高 `distance / cutoff`；工作台按该比值动态降序，因此晚到的高分在下一次查询时自动插队。
+
+- `GET /inspection_board?shift=current`：返回名额、剩余名额、排位队列、巡检单和领单人。
+- `POST /inspection_shifts`：用 `{ "shift": "current", "quota": 3 }` 配置本班名额。
+- `POST /inspection/scores`：补录/续跑评分结果，字段可为 `shift/bay/distance/cutoff/token`；正常 MCD worker 出分后会幂等入队。
+- `POST /inspection_orders/claim-next`：领取当前队首。可用请求体 `claim_key`、单据 `code` 或 `Idempotency-Key` 请求头做掉线重试；同键/同号原样返回，不重复占用名额。
+- 领单在班次锁和 SQL 行锁内完成，配额计数与 `(shift, bay)` 唯一约束共同保证并发时只按队首派满剩余名额；领过单的工位本班不再入排。
 
 SQL 实体与约束在 `backend/domain` 下维护。前端使用原生 ES modules。核心算子为 稳健协方差 MCD。用稳健协方差估计捕集差与浊度的中心与分散，留出九条 0.95 分位与测试点平方 Mahalanobis 距离比较。
 
